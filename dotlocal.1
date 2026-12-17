@@ -1,0 +1,106 @@
+.TH DOTLOCAL 1 "December 2026" "dotlocal 0.2.0" "User Commands"
+.SH NAME
+dotlocal \- manage project symlinks in ~/.local
+.SH SYNOPSIS
+.B dotlocal
+[\fIoptions\fR]
+.I command
+[\fIpreset\fR]
+.br
+.B dotlocal
+[\fIoptions\fR]
+.I command
+.I target
+[\fIfiles...\fR]
+.SH DESCRIPTION
+.B dotlocal
+creates, audits, and removes relative symbolic links from a project directory into your user-level
+.I ~/.local
+hierarchy.
+When invoked from another script, it automatically detects and changes to the calling script's directory unless overridden with
+.BR \-C .
+.SH COMMANDS
+.TP
+.B install \fIpreset\fR | \fItarget\fR [\fIfiles...\fR]
+Create relative symlinks in the target directory for matched project files.
+Existing files or symlinks are preserved with a warning.
+.TP
+.B uninstall \fIpreset\fR | \fItarget\fR [\fIfiles...\fR]
+Remove symlinks from the target directory if they resolve to the project's source files.
+Broken symlinks are cleaned up; symlinks pointing elsewhere are left untouched.
+.TP
+.B list
+Recursively scan
+.I ~/.local
+and list all symlinks (including broken symlinks) whose targets resolve inside the project directory.
+.TP
+.B purge
+Recursively scan
+.I ~/.local
+and remove all symlinks (including broken symlinks) whose targets resolve inside the project directory.
+.SH PRESETS
+.TP
+.B all
+Process every defined preset.
+.TP
+.B bin, scripts
+Link executables in \fBbin/\fR (or top-level \fB[^_]*\fR if no \fBbin/\fR directory exists) into
+.IR ~/.local/bin .
+.TP
+.B completions
+Link Zsh completion files (\fB_*\fR in \fB./\fR, \fBcompletions/\fR, \fBsite-functions/\fR, or \fBshare/zsh/site-functions/\fR) into
+.IR ~/.local/share/zsh/site-functions .
+.TP
+.B man, man1..man8
+Link manual pages (\fB*.<1-8>\fR in \fB./\fR, \fBman/\fR, or \fBman/man<1-8>/\fR) into
+.IR ~/.local/share/man/man<1-8> .
+.TP
+.B desktop
+Link desktop entries (\fB*.desktop\fR in \fB./\fR, \fBdesktop/\fR, or \fBapplications/\fR) into
+.IR ~/.local/share/applications .
+.TP
+.B systemd
+Link user units (\fB*.{service,timer,socket,path}\fR in \fB./\fR, \fBsystemd/\fR, or \fBunits/\fR) into
+.IR ~/.local/share/systemd/user .
+.TP
+.B fonts
+Link font files (\fB*.{ttf,otf}\fR in \fB./\fR or \fBfonts/\fR) into
+.IR ~/.local/share/fonts .
+.TP
+.B info
+Link GNU Info manuals (\fB*.info\fR in \fB./\fR or \fBinfo/\fR) into
+.IR ~/.local/share/info .
+.TP
+.B lib
+Link shared libraries (\fB*.{so,dylib}\fR in \fB./\fR) and files in \fBlib/\fR into
+.IR ~/.local/lib .
+.SH OPTIONS
+.TP
+.BR \-C ", " \-\-dir " " \fIpath\fR
+Run as if started in
+.IR path .
+.TP
+.BR \-a ", " \-\-all
+Process all presets.
+.TP
+.BR \-h ", " \-\-help
+Display usage information and exit.
+.TP
+.BR \-v ", " \-\-version
+Display version information and exit.
+.SH EXAMPLES
+.TP
+Install all matching files from the current project directory:
+.B dotlocal install all
+.TP
+Audit all symlinks in ~/.local belonging to the current project:
+.B dotlocal list
+.TP
+Remove all symlinks in ~/.local pointing into another project directory:
+.B dotlocal \-C ~/projects/mytool purge
+.TP
+Install specific files into a custom directory:
+.B dotlocal install ~/.local/share/mytool config.toml
+.SH SEE ALSO
+.BR ln (1),
+.BR stow (8)

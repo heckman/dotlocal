@@ -1,0 +1,299 @@
+#!/usr/bin/env zsh
+set -euo pipefail
+zmodload zsh/zutil zsh/stat
+
+readonly VERSION=0.2.0
+
+usage() {
+	cat <<-'EOF'
+	Usage: dotlocal [options] <command> [preset | target [files...]]
+
+	Manage symlinks from a project directory into ~/.local.
+
+	Commands:
+	  install <preset|target>   Create symlinks in ~/.local
+	  uninstall <preset|target> Remove symlinks for matched project files
+	  list                      List all symlinks in ~/.local pointing to this project
+	  purge                     Remove all symlinks in ~/.local pointing to this project
+
+	Presets:
+	  all                       Process all presets
+	  bin, scripts              Link bin/* (or top-level executables) into ~/.local/bin	  completions               Link _* files into ~/.local/share/zsh/site-functions
+	  man, man1..8              Link *.<1-8> files into ~/.local/share/man/man<1-8>
+	  desktop                   Link *.desktop files into ~/.local/share/applications
+	  systemd                   Link unit files into ~/.local/share/systemd/user
+	  fonts                     Link *.ttf/*.otf files into ~/.local/share/fonts
+	  info                      Link *.info files into ~/.local/share/info
+	  lib                       Link shared libraries / lib/* into ~/.local/lib
+
+	Options:
+	  -C, --dir <path>          Run as if started in <path>
+	  -a, --all                 Process all presets
+	  -h, --help                Show this help message
+	  -v, --version             Show version information
+	EOF
+}
+
+typeset -gA PRESET_DIR=(
+	bin		~/.local/bin
+	completions	~/.local/share/zsh/site-functions
+	desktop		~/.local/share/applications
+	systemd		~/.local/share/systemd/user
+	fonts		~/.local/share/fonts
+	info		~/.local/share/info
+	lib		~/.local/lib
+)
+typeset -gA PRESET_GLOB=(
+	bin		'[^_]*(*N)'
+	completions	'_*(.N) completions/_*(.N) site-functions/_*(.N) share/zsh/site-functions/_*(.N)'
+	desktop		'*.desktop(.N) desktop/*.desktop(.N) applications/*.desktop(.N)'
+	systemd		'*.(service|timer|socket|path)(.N) systemd/*.(service|timer|socket|path)(.N) units/*.(service|timer|socket|path)(.N)'
+	fonts		'*.(ttf|otf)(.N) fonts/*.(ttf|otf)(.N)'
+	info		'*.info(.N) info/*.info(.N)'
+	lib		'*.(so|dylib)(.N) lib/*(.N)'
+)
+for s ({1..8}) {
+	PRESET_DIR[man$s]=~/.local/share/man/man$s
+	PRESET_GLOB[man$s]="*.$s(.N) man/*.$s(.N) man/man$s/*.$s(.N)"
+}
+unset s
+
+main() {
+	local -a dir all help version
+	zparseopts -D -E -- \
+		C:=dir -dir:=dir \
+		a=all -all=all \
+		h=help -help=help \
+		v=version -version=version || exit 1
+
+	(( $#help )) && { usage; exit 0 }
+	(( $#version )) && { print -r -- "dotlocal $VERSION"; exit 0 }
+
+	resolve_workdir ${dir[-1]:-}
+
+	local cmd
+	case ${1:-} in
+		(install)	cmd=link_all ;;
+		(uninstall)	cmd=unlink_all ;;
+		(list)		list_links; return ;;
+		(purge)		purge_links; return ;;
+		("")		usage >&2; exit 1 ;;
+		(*)		die BAD_CMD $1 ;;
+	esac
+	shift
+
+	if (( $#all )) {
+		run_preset $cmd all
+	} elif (( ! $# )) {
+		usage >&2
+		exit 1
+	} else {
+		run_preset $cmd "$@"
+	}
+}
+
+# Resolve working directory: explicit flag -> calling script -> current $PWD
+resolve_workdir() {
+	local dir=${1:-}
+	if [[ -n $dir ]] {
+		cd $dir || die "Cannot cd to" $dir
+	} else {
+		cd_caller
+	}
+}
+
+# Detect and cd into the directory of a calling script (if not invoked interactively)
+cd_caller() {
+	local -a parent_args=( ${(z)"$(ps -p $PPID -o args= 2>/dev/null || true)"} )
+	if [[ ${parent_args[1]:-} != -* ]] {
+		shift parent_args
+		if (( ! $parent_args[(I)-*i*] )) {
+			local parent_script=${parent_args[(r)*/*]:-}
+			if [[ -f $parent_script ]] {
+				cd ${parent_script:A:h} || exit 1
+			} else {
+				die "Cannot detect path to calling script"
+			}
+		}
+	}
+}
+
+# Populate $reply with all symlinks under ~/.local pointing into the current project
+find_project_links() {
+	local root=${PWD:A} link target resolved
+	reply=()
+
+	for link (~/.local/**/*(@N)) {
+		zstat -A target +link $link 2>/dev/null || continue
+		[[ $target != /* ]] && target=${link:h}/$target
+		resolved=${target:h:A}/${target:t}
+
+		if [[ $resolved == $root || $resolved == $root/* ]] {
+			reply+=( $link )
+		}
+	}
+}
+
+list_links() {
+	local -a reply
+	find_project_links
+
+	if (( ! $#reply )) {
+		log "No symlinks found in ~/.local for ${PWD:A}"
+		return 0
+	}
+
+	local link
+	for link ("$reply[@]") {
+		if [[ -e $link ]] {
+			log "$link -> ${link:A}"
+		} else {
+			log "$link (broken)" WARNING
+		}
+	}
+}
+
+purge_links() {
+	local -a reply
+	find_project_links
+
+	if (( ! $#reply )) {
+		log "No symlinks found in ~/.local for ${PWD:A}"
+		return 0
+	}
+
+	local link
+	for link ("$reply[@]") {
+		rm $link &&
+			log "Removed: $link" ||
+			log "Failed to remove: $link" ERROR
+	}
+}
+
+expand_presets() {
+	case $1 in
+		(all)		print -l ${(k)PRESET_DIR} ;;
+		(script*|bin*)	print -l bin ;;
+		(completion*)	print -l completions ;;
+		(desktop*)	print -l desktop ;;
+		(systemd*)	print -l systemd ;;
+		(font*)		print -l fonts ;;
+		(info*)		print -l info ;;
+		(lib*)		print -l lib ;;
+		(man<1-8>)	print -l $1 ;;
+		(man*)		print -l man{1..8} ;;
+		(*)		print -l $1 ;;
+	esac
+}
+
+run_preset() {
+	local cmd=$1 preset=$2
+	local -a files=( "${@:3}" )
+
+	if [[ $preset == man* && $preset != man<1-8> ]] && (( $#files )) {
+		local f
+		for f ("$files[@]") {
+			run_preset $cmd man${${f:t:e}:-1} $f
+		}
+		return
+	}
+
+	local p
+	for p ("${(@f)$(expand_presets $preset)}") {
+		local target=${PRESET_DIR[$p]:-$p}
+		local -a matched=( "$files[@]" )
+		if (( ! $#matched )) && [[ -n ${PRESET_GLOB[$p]:-} ]] {
+			if [[ $p == bin && -d bin ]] {
+				matched=( bin/*(*N) )
+			} else {
+				matched=( ${~=PRESET_GLOB[$p]} )
+			}
+		}
+		if (( $#matched )) {
+			$cmd $target "$matched[@]"
+		}
+	}
+}
+
+link_all() {
+	local target=$1
+	[[ -d $target || ! -e $target ]] || die NOT_DIR $target
+	mkdir -p $target
+	shift
+	local src
+	for src {
+		make_link $target ${src:A}
+	}
+}
+
+make_link() {
+	local target=${1%/}/${2:t} source=$2
+	if [[ -e $target || -L $target ]] {
+		log "Already exists: $target" WARNING
+	} else {
+		ln -s "$(relative_path $source ${target:h})" $target &&
+			log "Installed: $target" ||
+			log "Failed to install: $target" ERROR
+	}
+}
+
+unlink_all() {
+	local target=$1
+	if [[ ! -d $target ]] {
+		log "Target directory doesn't exist: $target" WARNING
+		return 0
+	}
+	shift
+	local src
+	for src {
+		rm_link $target ${src:A}
+	}
+}
+
+rm_link() {
+	local target=${1%/}/${2:t} source=$2
+	if [[ ! -e $target ]] {
+		if [[ -L $target ]] {
+			rm $target &&
+				log "Removed broken link: $target" WARNING
+		} else {
+			log "Doesn't exist: $target" WARNING
+		}
+	} elif [[ ${target:A} == $source ]] {
+		rm $target &&
+			log "Uninstalled: $target" ||
+			log "Failed to uninstall: $target" ERROR
+	} else {
+		log "Not our symlink: $target -> ${target:A}" ERROR
+	}
+}
+
+# Pure-Zsh relative path calculation
+relative_path() {
+	local to=${1:A} from=${${2:-.}:A}
+	local -a to_parts=( ${(s:/:)to} ) from_parts=( ${(s:/:)from} ) rel=()
+	local i=1
+
+	while (( i <= $#to_parts && i <= $#from_parts )) && [[ $to_parts[i] == $from_parts[i] ]] {
+		(( i++ ))
+	}
+
+	repeat $(( $#from_parts - i + 1 )) {
+		rel+=( .. )
+	}
+	rel+=( $to_parts[i,-1] )
+
+	print -r -- ${${(j:/:)rel}:-.}
+}
+
+log() {
+	local level=${2:-INFO}
+	print -r -- "${(l:8:)level}: $1"
+}
+
+die() {
+	log "$1${2:+: $2}" ERROR >&2
+	exit 1
+}
+
+main "$@"

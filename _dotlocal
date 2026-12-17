@@ -1,0 +1,55 @@
+#compdef dotlocal
+
+_dotlocal() {
+	local curcontext="$curcontext" state line
+	typeset -A opt_args
+
+	_arguments -C \
+		'(-C --dir)'{-C,--dir}'[run as if started in directory]:directory:_files -/' \
+		'(-a --all)'{-a,--all}'[process all presets]' \
+		'(-h --help)'{-h,--help}'[show help message]' \
+		'(-v --version)'{-v,--version}'[show version information]' \
+		'1:command:->cmd' \
+		'*::arg:->args' && return 0
+
+	case $state in
+		(cmd)
+			local -a commands=(
+				'install:Create symlinks in ~/.local'
+				'uninstall:Remove symlinks for matched project files'
+				'list:List all symlinks in ~/.local pointing to this project'
+				'purge:Remove all symlinks in ~/.local pointing to this project'
+			)
+			_describe -t commands 'command' commands
+			;;
+		(args)
+			case $line[1] in
+				(install|uninstall)
+					if (( CURRENT == 1 )) {
+						local -a presets=(
+							'all:Process all presets'
+							'bin:Link executables into ~/.local/bin'
+							'scripts:Link executables into ~/.local/bin'
+							'completions:Link _* files into ~/.local/share/zsh/site-functions'
+							'man:Link *.<1-8> files into ~/.local/share/man/man<1-8>'
+							'man1:Link *.1 files into ~/.local/share/man/man1'
+							'man5:Link *.5 files into ~/.local/share/man/man5'
+							'man7:Link *.7 files into ~/.local/share/man/man7'
+							'desktop:Link *.desktop files into ~/.local/share/applications'
+							'systemd:Link unit files into ~/.local/share/systemd/user'
+							'fonts:Link *.ttf/*.otf files into ~/.local/share/fonts'
+							'info:Link *.info files into ~/.local/share/info'
+							'lib:Link shared libraries into ~/.local/lib'
+						)
+						_describe -t presets 'preset' presets
+						_files -/
+					} else {
+						_files
+					}
+					;;
+			esac
+			;;
+	esac
+}
+
+_dotlocal "$@"

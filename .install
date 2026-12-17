@@ -1,0 +1,4 @@
+#!/usr/bin/env zsh
+
+${${(%):-%x}:A:h}/dotlocal install all
+
