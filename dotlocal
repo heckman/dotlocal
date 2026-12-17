@@ -59,10 +59,11 @@ for s ({1..8}) {
 unset s
 
 main() {
-	local -a dir all help version
+	local -a dir all presets help version
 	zparseopts -D -E -- \
 		C:=dir -dir:=dir \
 		a=all -all=all \
+		p=presets -preset=presets -presets=presets \
 		h=help -help=help \
 		v=version -version=version || exit 1
 
@@ -84,11 +85,17 @@ main() {
 
 	if (( $#all )) {
 		run_preset $cmd all
-	} elif (( ! $# )) {
+	} elif (( $#presets )) {
+		(( $# )) || { usage >&2; exit 1 }
+		local preset
+		for preset {
+			run_preset $cmd $preset
+		}
+	} elif (( $# >= 2 )) {
+		$cmd "$1" "${@:2}"
+	} else {
 		usage >&2
 		exit 1
-	} else {
-		run_preset $cmd "$@"
 	}
 }
 
@@ -188,26 +195,17 @@ expand_presets() {
 
 run_preset() {
 	local cmd=$1 preset=$2
-	local -a files=( "${@:3}" )
-
-	if [[ $preset == man* && $preset != man<1-8> ]] && (( $#files )) {
-		local f
-		for f ("$files[@]") {
-			run_preset $cmd man${${f:t:e}:-1} $f
-		}
-		return
-	}
 
 	local p
 	for p ("${(@f)$(expand_presets $preset)}") {
 		local target=${PRESET_DIR[$p]:-$p}
-		local -a matched=( "$files[@]" )
-		if (( ! $#matched )) && [[ -n ${PRESET_GLOB[$p]:-} ]] {
-			if [[ $p == bin && -d bin ]] {
-				matched=( bin/*(*N) )
-			} else {
-				matched=( ${~=PRESET_GLOB[$p]} )
-			}
+		local -a matched
+		if [[ $p == bin && -d bin ]] {
+			matched=( bin/*(*N) )
+		} elif [[ -n ${PRESET_GLOB[$p]:-} ]] {
+			matched=( ${~=PRESET_GLOB[$p]} )
+		} else {
+			die UNKNOWN_PRESET $p
 		}
 		if (( $#matched )) {
 			$cmd $target "$matched[@]"

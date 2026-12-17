@@ -53,8 +53,7 @@ autoload -Uz compinit && compinit
 ## Usage
 
 ```text
-dotlocal [options] <command> [preset | target [files...]]
-```
+dotlocal [options] <command> -a | -p <preset...> | <target> <files...>```
 
 ### Commands
 
@@ -62,7 +61,7 @@ dotlocal [options] <command> [preset | target [files...]]
 | --------------- | -------------------------------------------------------- |
 | **`install`**   | Create relative symlinks in `~/.local` for matched files |
 | **`uninstall`** | Remove symlinks pointing to this project's source files  |
-| **`list`** | Recursively list all symlinks in `~/.local` pointing to this project |
+| **`list`**  | Recursively list all symlinks in `~/.local` pointing to this project |
 | **`purge`** | Recursively remove all symlinks in `~/.local` pointing to this project |
 
 
@@ -72,15 +71,16 @@ dotlocal [options] <command> [preset | target [files...]]
 | ------------------------ | --------------------------------- |
 | **`-C`, `--dir <path>`** | Run as if started in `<path>`     |
 | **`-a`, `--all`**        | Process all presets               |
+| **`-p`, `--presets`**    | Treat positional arguments as preset names |
 | **`-h`, `--help`**       | Show help message and exit        |
 | **`-v`, `--version`**    | Show version information and exit |
 
-### Presets
+### ### Presets (use with `-p` / `--presets`)
 
 | Preset                    | Target Directory                    | Matched Project Paths                                        |
 | ------------------------- | ----------------------------------- | ------------------------------------------------------------ |
 | **`all`**                 | All targets below                   | Scans every preset                                           |
-| `bin`, `scripts` | `~/.local/bin` | Executables in `bin/` (or `./` if no `bin/` directory exists, excluding `_*`) |
+| **`bin`, `scripts`** | `~/.local/bin` | Executables in `bin/` (or `./` if no `bin/` directory exists, excluding `_*`) |
 | **`completions`**         | `~/.local/share/zsh/site-functions` | `_*` in `./`, `completions/`, `site-functions/`, or `share/zsh/site-functions/` |
 | **`man`, `man1`..`man8`** | `~/.local/share/man/man<1-8>`       | `*.<1-8>` in `./`, `man/`, or `man/man<1-8>/`                |
 | **`desktop`**             | `~/.local/share/applications`       | `*.desktop` in `./`, `desktop/`, or `applications/`          |
@@ -97,20 +97,19 @@ dotlocal [options] <command> [preset | target [files...]]
 
 ```zsh
 # Install all matching project files from the current directory
-dotlocal install all
+dotlocal install --all
 
-# Install only executables and Zsh completions
-dotlocal install bin
-dotlocal install completions
+# Install specific presets
+dotlocal install --presets bin completions man
 
 # Install from another directory without cd'ing first
-dotlocal -C ~/projects/mytool install all
+dotlocal -C ~/projects/mytool install --all
 
 # Install specific files into a custom directory
 dotlocal install ~/.local/share/mytool config.toml theme.json
 
 # Uninstall everything linked from the current project
-dotlocal uninstall all
+dotlocal uninstall --all
 
 # List all symlinks in ~/.local pointing to the current project
 dotlocal list

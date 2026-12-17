@@ -5,13 +5,19 @@ dotlocal \- manage project symlinks in ~/.local
 .B dotlocal
 [\fIoptions\fR]
 .I command
-[\fIpreset\fR]
+.B \-a
+.br
+.B dotlocal
+[\fIoptions\fR]
+.I command
+.B \-p
+\fIpreset...\fR
 .br
 .B dotlocal
 [\fIoptions\fR]
 .I command
 .I target
-[\fIfiles...\fR]
+\fIfiles...\fR
 .SH DESCRIPTION
 .B dotlocal
 creates, audits, and removes relative symbolic links from a project directory into your user-level
@@ -21,11 +27,11 @@ When invoked from another script, it automatically detects and changes to the ca
 .BR \-C .
 .SH COMMANDS
 .TP
-.B install \fIpreset\fR | \fItarget\fR [\fIfiles...\fR]
+.B install
 Create relative symlinks in the target directory for matched project files.
 Existing files or symlinks are preserved with a warning.
 .TP
-.B uninstall \fIpreset\fR | \fItarget\fR [\fIfiles...\fR]
+.B uninstall
 Remove symlinks from the target directory if they resolve to the project's source files.
 Broken symlinks are cleaned up; symlinks pointing elsewhere are left untouched.
 .TP
@@ -39,6 +45,10 @@ Recursively scan
 .I ~/.local
 and remove all symlinks (including broken symlinks) whose targets resolve inside the project directory.
 .SH PRESETS
+Used with
+.B \-p
+or
+.BR \-\-presets :
 .TP
 .B all
 Process every defined preset.
@@ -83,6 +93,9 @@ Run as if started in
 .BR \-a ", " \-\-all
 Process all presets.
 .TP
+.BR \-p ", " \-\-presets
+Treat positional arguments as preset names.
+.TP
 .BR \-h ", " \-\-help
 Display usage information and exit.
 .TP
@@ -91,7 +104,10 @@ Display version information and exit.
 .SH EXAMPLES
 .TP
 Install all matching files from the current project directory:
-.B dotlocal install all
+.B dotlocal install \-a
+.TP
+Install specific presets:
+.B dotlocal install \-p bin completions man
 .TP
 Audit all symlinks in ~/.local belonging to the current project:
 .B dotlocal list
